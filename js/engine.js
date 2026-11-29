@@ -79,10 +79,10 @@ export function econ(c) {
 export const newPol = () => ({ tax: 0.2, print: 0, ceil: nul(), floor: nul(), quota: nul(), tariff: zero(), subsidy: zero(), ban: {}, embargo: [] });
 
 export function stats(p) {
-  const s = { out: zero(), total: 5 * SUBS, cap: 0, calm: 0, trade: 8, tithe: 0, wage: 0, buys: 0 };
+  const s = { out: zero(), total: 5 * SUBS, cap: 0, calm: 0, trade: 8, tithe: 0, wage: 0, buys: 0 }, sk = p.skill || {};
   for (const id of p.cards) {
     const e = econ(DB[id]);
-    for (const g in e.out) { s.out[g] += e.out[g]; s.total += e.out[g]; }
+    for (const g in e.out) { const n = e.out[g] * (1 + (sk[g] || 0)); s.out[g] += n; s.total += n; }
     s.cap += e.cap; s.calm += e.calm; s.trade += e.trade; s.tithe += e.tithe; s.wage += e.wage; s.buys += e.buys;
   }
   return s;
@@ -110,7 +110,7 @@ export function newGame(cfg) {
   const homes = shuffle(GOODS.slice(), G.rs);
   cfg.seats.forEach((st, i) => {
     const h = homes[i % 5];
-    G.players.push({ id: i, name: st.name, human: !!st.human, preset: st.preset || '', traits: st.traits || null, home: h, T: 120, W: 0, pop: 10, U: 10, I: 1, stock: zero(), cards: ['basic-' + h, 'basic-' + h, 'basic-' + h], pol: newPol(), last: null, out: false, boom: 0, strike: 0, buysLeft: 2 });
+    G.players.push({ id: i, name: st.name, human: !!st.human, preset: st.preset || '', traits: st.traits || null, home: h, T: 120, W: 0, pop: 10, U: 10, I: 1, stock: zero(), cards: ['basic-' + h, 'basic-' + h, 'basic-' + h], pol: newPol(), last: null, out: false, boom: 0, strike: 0, buysLeft: 2, skill: {}, prot: {} });
   });
   for (let i = 0; i < 8; i++) G.bazaar.push(draw(G));
   G.hist.push(G.players.map(wealth));
@@ -160,6 +160,13 @@ function eff(p, g) {
 export function resolveRound(G) {
   const live = G.players.filter(p => !p.out), rep = {};
   const before = G.players.map(wealth);
+  // 0. World events: trade is not always there when you need it
+  let ev = null; const roll = rnd(G.rs);
+  if (G.round > 1 && roll < 0.4 && live.length) {
+    const k = Math.floor(rnd(G.rs) * 3), v = live[Math.floor(rnd(G.rs) * live.length)];
+    ev = { k, id: v.id, text: [`Storms at sea: every economy's export capacity is cut by 60% this round`, `Harvest failure: ${v.name}'s ${GNAME[v.home]} output is halved this round`, `Port closure: nothing moves in or out of ${v.name} this round`][k] };
+    G.log.push(`R${G.round}: ${ev.text}.`);
+  }
   // 1. Money, production, state costs
   for (const p of live) {
     const s = stats(p), P = P0 * p.I, L = p.last;
@@ -172,7 +179,7 @@ export function resolveRound(G) {
     for (const g of GOODS) {
       const sub = p.pol.subsidy[g] || 0;
       const inc = clamp((((L ? L.price[g] : P) + sub) / P) ** 0.35, 0.6, 1.5);
-      const q = (SUBS + s.out[g] * (1 + s.cap)) * inc * f;
+      const q = (SUBS + s.out[g] * (1 + s.cap)) * inc * f * (ev && ev.k === 1 && ev.id === p.id && g === p.home ? 0.5 : 1);
       r.prod[g] = q; p.stock[g] += q;
       if (sub) { p.T -= sub * q; p.W += sub * q; r.cost += sub * q; }
     }
@@ -181,14 +188,15 @@ export function resolveRound(G) {
     p.T += s.tithe - fixed; r.cost += fixed;
   }
   // 2. Trade: one unit at a time across the widest price gap
-  const cap = {}; for (const p of live) cap[p.id] = rep[p.id].s.trade;
+  const cap = {}, shut = ev && ev.k === 2 ? ev.id : -1;
+  for (const p of live) cap[p.id] = p.id === shut ? 0 : Math.floor(rep[p.id].s.trade * (ev && ev.k === 0 ? 0.4 : 1));
   for (let n = 0; n < 800; n++) {
     let best = null, bg = 0;
     for (const g of GOODS) for (const a of live) {
       if (a.stock[g] < 1 || cap[a.id] < 1 || a.pol.ban[g]) continue;
       const pa = eff(a, g) / a.I; // trade compares real prices, so a debased currency buys no more abroad
       for (const b of live) {
-        if (a === b || a.pol.embargo.includes(b.id) || b.pol.embargo.includes(a.id)) continue;
+        if (a === b || b.id === shut || a.pol.embargo.includes(b.id) || b.pol.embargo.includes(a.id)) continue;
         const q = b.pol.quota[g]; if (q != null && rep[b.id].imp[g] >= q) continue;
         const tb = b.pol.tariff[g] || 0, pb = eff(b, g) / b.I, gap = pb / (1 + tb) - pa - 0.5;
         if (gap > bg) { bg = gap; best = [a, b, g, (pa + pb / (1 + tb)) / 2, tb]; }
@@ -203,6 +211,7 @@ export function resolveRound(G) {
   // 3. Consumption, controls, taxes, unrest
   for (const p of live) {
     const r = rep[p.id], P = P0 * p.I; let queue = 0;
+    p.skill = p.skill || {}; p.prot = p.prot || {};
     for (const g of GOODS) {
       const S = p.stock[g], c = p.pol.ceil[g], f = p.pol.floor[g], x = mkt(p, g);
       let pr = x, cons = Math.min(S, 1.5 * p.pop);
@@ -218,6 +227,10 @@ export function resolveRound(G) {
       p.W += P0 * (3 * cons - cons * cons / p.pop) - tax; p.T += tax; r.tax += tax;
       r.cons[g] = cons; r.price[g] = pr; r.sat += Math.min(1, cons / p.pop) / 5;
       p.stock[g] = (S - cons) * 0.5;
+      // Infant industry: a protected sector you actually work learns by doing, then goes soft if coddled too long
+      const prot = g !== p.home && r.s.out[g] > 0 && (p.pol.tariff[g] >= 0.1 || p.pol.quota[g] != null);
+      p.prot[g] = prot ? (p.prot[g] || 0) + 1 : 0;
+      if (prot) p.skill[g] = p.prot[g] > 8 ? Math.max(0, (p.skill[g] || 0) - 0.02) : Math.min(0.3, (p.skill[g] || 0) + 0.03);
     }
     p.U = clamp(p.U + (0.8 - r.sat) * 30 + queue * 25 + Math.max(0, p.pol.tax - 0.25) * 40 + (p.I - 1) * 15 - r.s.calm - 1, 0, 100);
     if (r.sat > 0.9 && p.U < 40) p.pop *= 1.04; else if (r.sat < 0.55) p.pop *= 0.97;
@@ -238,7 +251,7 @@ export function resolveRound(G) {
   G.bazaar.splice(0, 2); G.bazaar.push(draw(G), draw(G));
   for (const k in G.heat) G.heat[k] = 1 + (G.heat[k] - 1) * 0.85;
   const now = G.players.map(wealth); G.hist.push(now);
-  const out = { round: G.round, rows: G.players.map((p, i) => ({ id: p.id, name: p.name, d: now[i] - before[i], w: now[i], notes: rep[p.id] ? rep[p.id].notes : ['out'] })) };
+  const out = { round: G.round, event: ev ? ev.text : '', rows: G.players.map((p, i) => ({ id: p.id, name: p.name, d: now[i] - before[i], w: now[i], notes: rep[p.id] ? rep[p.id].notes : ['out'] })) };
   G.round++;
   const alive = G.players.filter(p => !p.out);
   if (G.round > G.rounds || alive.length <= 1) {

@@ -22,12 +22,17 @@ export function aiTurn(G, pid) {
   pol.embargo = t.hostile > 0.6 && lead && E.wealth(lead) > E.wealth(p) ? [lead.id] : [];
   for (const g of E.GOODS) {
     const r = pr(g) / P, home = g === p.home, ctl = t.control > 0.5 && r > 2.1 && !home;
-    pol.tariff[g] = +(t.tariff * (home ? 0.8 : r > 2.2 ? 0.25 : 0.6)).toFixed(2);
-    pol.quota[g] = t.autarky > 0.7 && !home ? 4 : null;
+    pol.tariff[g] = +(t.tariff * (home ? 0 : r > 2.2 ? 0.1 : 0.3)).toFixed(2);
+    pol.quota[g] = t.autarky > 0.7 && !home ? 6 : null;
     pol.ceil[g] = ctl ? +(P * (2.3 - 0.5 * t.control)).toFixed(1) : null;
     pol.ban[g] = ctl;
     pol.floor[g] = home && t.hostile > 0.6 && t.control >= 0.4 && r < 0.9 ? +(P * 0.9).toFixed(1) : null;
     pol.subsidy[g] = t.subsidy > 0.3 && (home || r > 1.6) ? Math.round(t.subsidy * 4) : 0;
+  }
+  // Retaliation: answer a tariff on my export good with one on theirs
+  for (const q of G.players) {
+    const hit = q !== p && !q.out ? q.pol.tariff[p.home] || 0 : 0;
+    if (hit >= 0.2 && q.home !== p.home) pol.tariff[q.home] = Math.max(pol.tariff[q.home], +(Math.min(0.5, hit) * (0.3 + 0.7 * Math.max(t.hostile, t.tariff))).toFixed(2));
   }
   pol.print = t.print > 0.3 && p.T < 60 + 80 * t.print ? Math.round(t.print * 40) : 0;
   for (let n = 0; n < 4 && p.buysLeft > 0; n++) {
@@ -41,7 +46,7 @@ export function aiTurn(G, pid) {
           : k === 'C' ? 5 + 5 * m
           : (k === 'U' ? 40 + 25 * m : k === 'B' ? 10 + 8 * m : (0.1 + 0.05 * m) * 100) * (0.3 + t.hostile);
       } else {
-        for (const g in e.out) v += e.out[g] * Math.min(pr(g), P * 3) * (g === p.home ? 1 + (1 - t.autarky) * 0.5 : 1 + t.autarky * 0.5);
+        for (const g in e.out) v += e.out[g] * (1 + ((p.skill || {})[g] || 0)) * Math.min(pr(g), P * 3) * (g === p.home ? 1 + (1 - t.autarky) * 0.5 : 1 + t.autarky * 0.5);
         v += e.cap * st.total * P + e.calm * (p.U > 35 ? 14 : 4) + e.trade * 4 + e.tithe + e.buys * 8;
         v = (v - e.wage * p.I) * R;
       }

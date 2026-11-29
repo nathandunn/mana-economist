@@ -2,7 +2,7 @@ import * as E from './engine.js';
 import { PRESETS, TRAITS, aiTurn, playOut } from './ai.js';
 import { loadCards } from './cards.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.2.0';
 const app = document.getElementById('app');
 const PC = ['#e6b84f', '#5cc8ff', '#ff7a90', '#7be08a', '#c79bff'];
 const GC = { W: '#f3e9b8', U: '#6fb7ff', B: '#b49ac6', R: '#ff8266', G: '#6fcf7f' };
@@ -169,7 +169,7 @@ function setup() {
   <h2>How it works</h2><div class="panel"><p>Every economy needs all five goods. You start strong in one, so you must trade or build for the rest.</p>
   <p><b>Cards:</b> lands are resources, creatures are labour, artifacts are capital, enchantments are institutions, planeswalkers are advisors, instants and sorceries are one-off shocks.</p>
   <p><b>Each turn:</b> buy up to two cards from the bazaar and set policy. When everyone has moved, the round resolves: harvest, trade, consumption, taxes, unrest.</p>
-  <p><b>Policies:</b> a price ceiling makes goods cheap but causes shortages and drives goods abroad. A floor props up producers but you must buy what goes unsold. Tariffs earn revenue and choke imports. Subsidies and printing cost you later.</p>
+  <p><b>Policies:</b> a price ceiling makes goods cheap but causes shortages and drives goods abroad. A floor props up producers but you must buy what goes unsold. Tariffs earn revenue, choke imports, and let a young industry learn behind them; rivals retaliate. Storms, failed harvests and port closures strike about two rounds in five, so relying on imports is a risk. Subsidies and printing cost you later.</p>
   <p><b>Winning:</b> most wealth after the last round. Treasury below −400 is bankruptcy; unrest at 100 is revolution.</p></div>${LEGAL}</main>`;
 }
 
@@ -188,11 +188,11 @@ function policy(p) {
   return `${mine() ? '' : '<p class="dim">Read only: not this seat\'s turn.</p>'}
   <div class="panel"><label>Tax rate: ${Math.round(pol.tax * 100)}%<input type="range" min="0" max="50" value="${Math.round(pol.tax * 100)}" data-p="tax"${ed}></label><p class="dim">Tax funds the treasury. Above 25% it breeds unrest, and all tax dulls production.</p>
   <label>Print money this round<input type="number" data-p="print" value="${pol.print || ''}" placeholder="0"${ed}></label><p class="dim">Instant gold. Each ${Math.round(7 * p.pop)} printed adds about 10% inflation, and your citizens' savings shrink by the same share. Cards and upkeep get dearer and unrest rises.</p></div>
-  ${E.GOODS.map(g => `<div class="panel"><h3>${chip(g)}${g === p.home ? ' ★' : ''} <small>last price ${L ? n1(L.price[g]) : '–'}, fair ${n1(E.P0 * p.I)}</small></h3><div class="pol">
+  ${E.GOODS.map(g => `<div class="panel"><h3>${chip(g)}${g === p.home ? ' ★' : ''} <small>last price ${L ? n1(L.price[g]) : '–'}, fair ${n1(E.P0 * p.I)}${(p.skill || {})[g] ? `, skill +${Math.round(p.skill[g] * 100)}%` : ''}</small></h3><div class="pol">
   <div><label>Price ceiling</label>${num('ceil', g, pol.ceil[g], 'none')}</div><div><label>Price floor</label>${num('floor', g, pol.floor[g], 'none')}</div><div><label>Subsidy / unit</label>${num('subsidy', g, pol.subsidy[g] || '', '0')}</div>
   <div><label>Import tariff %</label>${num('tariff', g, pol.tariff[g] ? Math.round(pol.tariff[g] * 100) : '', '0')}</div><div><label>Import quota</label>${num('quota', g, pol.quota[g], 'none')}</div><div><label>Ban exports</label><input type="checkbox" data-p="ban" data-g="${g}"${pol.ban[g] ? ' checked' : ''}${ed}></div></div></div>`).join('')}
   <div class="panel"><h3>Embargo</h3>${S.G.players.filter(q => q !== p && !q.out).map(q => `<label class="row"><input class="fix" type="checkbox" data-p="embargo" data-i="${q.id}"${pol.embargo.includes(q.id) ? ' checked' : ''}${ed}><span>No trade either way with ${h(q.name)}</span></label>`).join('')}
-  <p class="dim">Every active control costs 2 gold a round to administer. You have ${E.controls(p)} active.</p></div>`;
+  <p class="dim">Infant industries: a good you make with cards, behind a tariff of 10% or more or a quota, gains 3% output a round up to 30% and keeps it. Protect it longer than 8 rounds running and it goes soft, losing 2% a round. Rivals may answer a tariff of 20% or more on their home good with one on yours.</p><p class="dim">Every active control costs 2 gold a round to administer. You have ${E.controls(p)} active.</p></div>`;
 }
 
 function bazaar(p) {
@@ -230,7 +230,7 @@ function game() {
   let over = '';
   if (S.modal) over = modal();
   else if (G.over) { const r = G.players.slice().sort((a, b) => (a.out - b.out) || E.wealth(b) - E.wealth(a)); over = S.seen ? '' : `<div class="over"><div class="in"><div class="big">${h(r[0].name)} wins</div>${r.map((q, i) => `<p>${i + 1}. <b>${h(q.name)}</b> <small>${q.human ? 'Human' : h(q.preset)}</small> · ${q.out ? 'bankrupt' : n0(E.wealth(q))}</p>`).join('')}<div class="row" style="margin-top:16px"><button data-a="seen">See the world</button><button class="go" data-a="quit">New game</button></div></div></div>`; }
-  else if (S.report) over = `<div class="over"><div class="in"><div class="big">Round ${S.report.round} results</div>${S.report.rows.map(r => `<div class="panel"><b>${h(r.name)}</b> · wealth ${n0(r.w)} <span class="${r.d >= 0 ? 'good' : 'bad'}">(${r.d >= 0 ? '+' : ''}${n0(r.d)})</span>${r.notes.map(n => `<p class="dim">${h(n)}</p>`).join('')}</div>`).join('')}<button class="go" data-a="next" style="width:100%">Continue</button></div></div>`;
+  else if (S.report) over = `<div class="over"><div class="in"><div class="big">Round ${S.report.round} results</div>${S.report.event ? `<div class="panel"><b class="bad">${h(S.report.event)}</b></div>` : ''}${S.report.rows.map(r => `<div class="panel"><b>${h(r.name)}</b> · wealth ${n0(r.w)} <span class="${r.d >= 0 ? 'good' : 'bad'}">(${r.d >= 0 ? '+' : ''}${n0(r.d)})</span>${r.notes.map(n => `<p class="dim">${h(n)}</p>`).join('')}</div>`).join('')}<button class="go" data-a="next" style="width:100%">Continue</button></div></div>`;
   else if (S.hand) over = `<div class="over"><div class="in" style="text-align:center"><div class="big">Pass the device to ${h(tp.name)}</div><p class="dim">Round ${G.round} of ${G.rounds}</p><button class="go" data-a="begin" style="margin-top:20px;padding:14px 28px">Begin ${h(tp.name)}'s turn</button></div></div>`;
   return `<header><div class="top"><div><b style="color:${PC[p.id]}">${h(p.name)}</b> <small>${p.human ? '' : h(p.preset) + ' · '}${E.GNAME[p.home]} economy</small></div><small>Round ${Math.min(G.round, G.rounds)} of ${G.rounds}</small></div>
   <nav>${tabs.map(([t, l]) => `<button data-a="tab" data-t="${t}" class="${S.tab === t ? 'on' : ''}">${l}</button>`).join('')}</nav></header>

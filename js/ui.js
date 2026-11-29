@@ -2,7 +2,8 @@ import * as E from './engine.js';
 import { PRESETS, TRAITS, aiTurn, playOut } from './ai.js';
 import { loadCards } from './cards.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
+const BACK = '<a class="back-to-apps" href="https://apps.precogsoftwareservices.com">← Apps</a>';
 const app = document.getElementById('app');
 const PC = ['#e6b84f', '#5cc8ff', '#ff7a90', '#7be08a', '#c79bff'];
 const GC = { W: '#f3e9b8', U: '#6fb7ff', B: '#b49ac6', R: '#ff8266', G: '#6fcf7f' };
@@ -157,7 +158,7 @@ function setup() {
   const types = ['Human', ...Object.keys(PRESETS)], ok = S.cards.length > 0;
   let saved = false; try { const s = JSON.parse(localStorage.getItem('mana-econ-save')); saved = !!(s && s.set === S.set && s.G && !s.G.over); } catch (e) { /* ignore */ }
   const sw = S.sweep;
-  return `<main><h1>Mana Economist</h1><p class="dim">Run an economy built from Magic cards. Fix prices, set tariffs, print money, and end richer than your rivals.</p>
+  return `<main><p class="back-to-apps-row">${BACK}</p><h1>Mana Economist</h1><p class="dim">Run an economy built from Magic cards. Fix prices, set tariffs, print money, and end richer than your rivals.</p>
   <div class="panel"><h3>Card set</h3><div class="row"><input id="set" value="${h(S.set)}" placeholder="Scryfall set code"><button class="fix" data-a="load">Load</button><button class="fix" data-a="browse"${ok ? '' : ' disabled'}>Browse cards</button></div><p class="dim">${h(S.status)}</p></div>
   <div class="panel"><h3>Seats</h3>${S.seats.map((s, i) => `<div class="row" style="margin-bottom:6px"><input data-s="name" data-i="${i}" value="${h(s.name)}"><select data-s="type" data-i="${i}">${types.map(t => `<option${t === s.type ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="fix" data-a="delSeat" data-i="${i}"${S.seats.length > 2 ? '' : ' disabled'}>✕</button></div>
   ${s.type === 'Human' ? '' : `<details style="margin:0 0 10px"><summary>Tune ${h(s.name)}'s personality</summary>${Object.entries(TRAITS).map(([k, label]) => { const v = Math.round((s.traits || PRESETS[s.type])[k] * 100); return `<label class="dim">${label}: ${v}<input type="range" min="0" max="100" value="${v}" data-s="trait" data-i="${i}" data-k="${k}"></label>`; }).join('')}</details>`}`).join('')}
@@ -232,14 +233,14 @@ function game() {
   else if (G.over) { const r = G.players.slice().sort((a, b) => (a.out - b.out) || E.wealth(b) - E.wealth(a)); over = S.seen ? '' : `<div class="over"><div class="in"><div class="big">${h(r[0].name)} wins</div>${r.map((q, i) => `<p>${i + 1}. <b>${h(q.name)}</b> <small>${q.human ? 'Human' : h(q.preset)}</small> · ${q.out ? 'bankrupt' : n0(E.wealth(q))}</p>`).join('')}<div class="row" style="margin-top:16px"><button data-a="seen">See the world</button><button class="go" data-a="quit">New game</button></div></div></div>`; }
   else if (S.report) over = `<div class="over"><div class="in"><div class="big">Round ${S.report.round} results</div>${S.report.event ? `<div class="panel"><b class="bad">${h(S.report.event)}</b></div>` : ''}${S.report.rows.map(r => `<div class="panel"><b>${h(r.name)}</b> · wealth ${n0(r.w)} <span class="${r.d >= 0 ? 'good' : 'bad'}">(${r.d >= 0 ? '+' : ''}${n0(r.d)})</span>${r.notes.map(n => `<p class="dim">${h(n)}</p>`).join('')}</div>`).join('')}<button class="go" data-a="next" style="width:100%">Continue</button></div></div>`;
   else if (S.hand) over = `<div class="over"><div class="in" style="text-align:center"><div class="big">Pass the device to ${h(tp.name)}</div><p class="dim">Round ${G.round} of ${G.rounds}</p><button class="go" data-a="begin" style="margin-top:20px;padding:14px 28px">Begin ${h(tp.name)}'s turn</button></div></div>`;
-  return `<header><div class="top"><div><b style="color:${PC[p.id]}">${h(p.name)}</b> <small>${p.human ? '' : h(p.preset) + ' · '}${E.GNAME[p.home]} economy</small></div><small>Round ${Math.min(G.round, G.rounds)} of ${G.rounds}</small></div>
+  return `<header><div class="top">${BACK}<div class="grow"><b style="color:${PC[p.id]}">${h(p.name)}</b> <small>${p.human ? '' : h(p.preset) + ' · '}${E.GNAME[p.home]} economy</small></div><small>Round ${Math.min(G.round, G.rounds)} of ${G.rounds}</small></div>
   <nav>${tabs.map(([t, l]) => `<button data-a="tab" data-t="${t}" class="${S.tab === t ? 'on' : ''}">${l}</button>`).join('')}</nav></header>
   <main>${body}${LEGAL}</main><footer class="bar">${bar}</footer>${over}`;
 }
 
 function render() {
   const keep = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.s === 'q';
-  app.innerHTML = S.view === 'game' ? game() : S.view === 'browse' ? `<header><div class="top"><h1>All cards</h1><button data-a="browse">Back</button></div></header><main>${browse()}${LEGAL}</main>${S.modal ? modal() : ''}` : setup();
+  app.innerHTML = S.view === 'game' ? game() : S.view === 'browse' ? `<header><div class="top">${BACK}<h1 class="grow">All cards</h1><button data-a="browse">Back</button></div></header><main>${browse()}${LEGAL}</main>${S.modal ? modal() : ''}` : setup();
   if (keep) { const q = app.querySelector('[data-s="q"]'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
 

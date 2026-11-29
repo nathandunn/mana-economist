@@ -2,7 +2,7 @@ import * as E from './engine.js';
 import { PRESETS, TRAITS, aiTurn, playOut } from './ai.js';
 import { loadCards } from './cards.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const app = document.getElementById('app');
 const PC = ['#e6b84f', '#5cc8ff', '#ff7a90', '#7be08a', '#c79bff'];
 const GC = { W: '#f3e9b8', U: '#6fb7ff', B: '#b49ac6', R: '#ff8266', G: '#6fcf7f' };
@@ -187,7 +187,7 @@ function policy(p) {
   const ed = mine() ? '' : ' disabled', pol = p.pol, L = p.last, num = (k, g, v, ph) => `<input type="number" inputmode="decimal" data-p="${k}" data-g="${g}" value="${v ?? ''}" placeholder="${ph}"${ed}>`;
   return `${mine() ? '' : '<p class="dim">Read only: not this seat\'s turn.</p>'}
   <div class="panel"><label>Tax rate: ${Math.round(pol.tax * 100)}%<input type="range" min="0" max="50" value="${Math.round(pol.tax * 100)}" data-p="tax"${ed}></label><p class="dim">Tax funds the treasury. Above 25% it breeds unrest, and all tax dulls production.</p>
-  <label>Print money this round<input type="number" data-p="print" value="${pol.print || ''}" placeholder="0"${ed}></label><p class="dim">Instant gold. Each ${Math.round(7 * p.pop)} printed adds about 10% inflation: dearer cards, higher upkeep, more unrest.</p></div>
+  <label>Print money this round<input type="number" data-p="print" value="${pol.print || ''}" placeholder="0"${ed}></label><p class="dim">Instant gold. Each ${Math.round(7 * p.pop)} printed adds about 10% inflation, and your citizens' savings shrink by the same share. Cards and upkeep get dearer and unrest rises.</p></div>
   ${E.GOODS.map(g => `<div class="panel"><h3>${chip(g)}${g === p.home ? ' ★' : ''} <small>last price ${L ? n1(L.price[g]) : '–'}, fair ${n1(E.P0 * p.I)}</small></h3><div class="pol">
   <div><label>Price ceiling</label>${num('ceil', g, pol.ceil[g], 'none')}</div><div><label>Price floor</label>${num('floor', g, pol.floor[g], 'none')}</div><div><label>Subsidy / unit</label>${num('subsidy', g, pol.subsidy[g] || '', '0')}</div>
   <div><label>Import tariff %</label>${num('tariff', g, pol.tariff[g] ? Math.round(pol.tariff[g] * 100) : '', '0')}</div><div><label>Import quota</label>${num('quota', g, pol.quota[g], 'none')}</div><div><label>Ban exports</label><input type="checkbox" data-p="ban" data-g="${g}"${pol.ban[g] ? ' checked' : ''}${ed}></div></div></div>`).join('')}

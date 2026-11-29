@@ -164,7 +164,8 @@ export function resolveRound(G) {
   for (const p of live) {
     const s = stats(p), P = P0 * p.I, L = p.last;
     const r = rep[p.id] = { prod: zero(), cons: zero(), price: zero(), imp: zero(), exp: zero(), tax: 0, tariff: 0, cost: 0, sat: 0, notes: [], s };
-    if (p.pol.print > 0) { p.T += p.pol.print; p.I *= 1 + p.pol.print / (70 * p.pop); r.notes.push(`printed ${p.pol.print}; prices now ${Math.round((p.I - 1) * 100)}% above par`); }
+    if (p.pol.print > 0) { const k = 1 + p.pol.print / (70 * p.pop); p.T += p.pol.print; p.I *= k; if (p.W > 0) p.W /= k; // the inflation tax falls on savers
+      r.notes.push(`printed ${p.pol.print}; prices now ${Math.round((p.I - 1) * 100)}% above par`); }
     const f = (1 - p.U / 200) * (1.1 - p.pol.tax) * (1 + p.boom) * (1 - p.strike);
     if (p.strike) r.notes.push('strike cut the harvest');
     if (p.boom) r.notes.push('boom lifted the harvest');
@@ -185,12 +186,12 @@ export function resolveRound(G) {
     let best = null, bg = 0;
     for (const g of GOODS) for (const a of live) {
       if (a.stock[g] < 1 || cap[a.id] < 1 || a.pol.ban[g]) continue;
-      const pa = eff(a, g);
+      const pa = eff(a, g) / a.I; // trade compares real prices, so a debased currency buys no more abroad
       for (const b of live) {
         if (a === b || a.pol.embargo.includes(b.id) || b.pol.embargo.includes(a.id)) continue;
         const q = b.pol.quota[g]; if (q != null && rep[b.id].imp[g] >= q) continue;
-        const tb = b.pol.tariff[g] || 0, gap = eff(b, g) / (1 + tb) - pa - 0.5;
-        if (gap > bg) { bg = gap; best = [a, b, g, (pa + eff(b, g) / (1 + tb)) / 2, tb]; }
+        const tb = b.pol.tariff[g] || 0, pb = eff(b, g) / b.I, gap = pb / (1 + tb) - pa - 0.5;
+        if (gap > bg) { bg = gap; best = [a, b, g, (pa + pb / (1 + tb)) / 2, tb]; }
       }
     }
     if (!best) break;
